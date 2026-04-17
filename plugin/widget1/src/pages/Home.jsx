@@ -71,10 +71,11 @@ function Home({ widgetData, validCountries }) {
           zIndex: 1,
         },
         {
-          value: "dirm", // THREDDS layer name (without dataset prefix)
+          value: "niue_forecast/dirm", // ncWMS layer (with dataset prefix)
           style: "black-arrow",
           colorscalerange: "",
-          wmsUrl: "https://gemthreddshpc.spc.int/thredds/wms/POP/model/country/spc/forecast/hourly/NIU/ForecastNiue_latest.nc",
+          wmsUrl: NIUE_WMS_BASE, // Use ncWMS instead of THREDDS (THREDDS server down)
+          dataset: "niue_forecast",
           zIndex: 2,
           opacity: 0.9,
         }
@@ -111,6 +112,7 @@ function Home({ widgetData, validCountries }) {
       belowmincolor: "transparent",
       abovemaxcolor: "extend",
       legendUrl: getWorldClassLegendUrl('inundation', '-0.05,9', 'm'),
+      isStatic: false, // Keep for compatibility (THREDDS down - won't load until server restored)
     }
   ], []);
   // Buoy state management
