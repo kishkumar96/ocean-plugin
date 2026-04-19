@@ -165,14 +165,17 @@ function CookIslandsForecast() {
     return [...WAVE_FORECAST_LAYERS, ...STATIC_LAYERS];
   }, [WAVE_FORECAST_LAYERS, STATIC_LAYERS]);
 
-  const cookIslandsConfig = useMemo(() => ({
-    WAVE_FORECAST_LAYERS,
-    STATIC_LAYERS,
-    ALL_LAYERS,
-    WAVE_BUOYS: [], // No buoys for Cook Islands
-    bounds,
-    addWMSTileLayer,
-  }), [WAVE_FORECAST_LAYERS, STATIC_LAYERS, ALL_LAYERS]);
+  const cookIslandsConfig = useMemo(() => {
+    const combinedLayers = [...WAVE_FORECAST_LAYERS, ...STATIC_LAYERS];
+    return {
+      WAVE_FORECAST_LAYERS,
+      STATIC_LAYERS,
+      ALL_LAYERS: combinedLayers,
+      WAVE_BUOYS: [], // No buoys for Cook Islands
+      bounds,
+      addWMSTileLayer,
+    };
+  }, [WAVE_FORECAST_LAYERS, STATIC_LAYERS]);
   
   const {
     showBuoyCanvas, setShowBuoyCanvas,

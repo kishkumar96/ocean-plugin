@@ -20,6 +20,11 @@ import { Waves, Wind, Navigation, Activity, Info, Settings, Timer, Triangle,  Ba
 import FancyIcon from './FancyIcon';
 import '../styles/fancyIcons.css';
 
+// 🌊 Phase 1: DeckGL GPU Visualization
+import DeckGLOverlay from './deckgl/DeckGLOverlay';
+import VisualizationModeToggle from './controls/VisualizationModeToggle';
+import VISUALIZATION_CONFIG from '../config/visualizationConfig';
+
 // Wave height and inundation color ramp (blue to red: 0.0 to 4.0 meters)
 const X_SST_GRADIENT_RGB = [
   [0, 0, 128],       // 0.0m - Dark blue
@@ -110,6 +115,10 @@ const ForecastApp = ({
 }) => {
   const lastZoomedLayerRef = useRef(null);
   const [selectedIslandId, setSelectedIslandId] = useState(ISLAND_ZOOM_TARGETS[0]?.id || '');
+  
+  // 🌊 Phase 1: GPU Particle Visualization State
+  const [isParticlesEnabled, setIsParticlesEnabled] = useState(false);
+  
   const selectedLayer = useMemo(() => {
     return ALL_LAYERS.find(l => l.value === selectedWaveForecast) || null;
   }, [ALL_LAYERS, selectedWaveForecast]);
@@ -397,6 +406,21 @@ const ForecastApp = ({
         <div className="map-section">
           <div ref={mapRef} id="map" className="forecast-map"></div>
           
+          {/* 🌊 Phase 1: DeckGL GPU Particle Overlay */}
+          {VISUALIZATION_CONFIG.features.enableParticles && mapInstance?.current && (
+            <DeckGLOverlay
+              leafletMap={mapInstance.current}
+              flowData={null} // Phase 1: null (sample particles)
+              timeIndex={sliderIndex}
+              isActive={isParticlesEnabled}
+              config={{
+                particleCount: VISUALIZATION_CONFIG.getOptimalParticleCount(),
+                speedFactor: VISUALIZATION_CONFIG.particles.speedFactor,
+                colorScheme: VISUALIZATION_CONFIG.particles.colorScheme,
+              }}
+            />
+          )}
+          
           {/* Enhanced Professional Compass Rose */}
           <CompassRose 
             position="top-right" 
@@ -531,6 +555,17 @@ const ForecastApp = ({
             formatPercent={UI_CONFIG.FORMATS.opacityPercent}
             ariaLabel={UI_CONFIG.ARIA_LABELS.overlayOpacity}
           />
+          
+          {/* 🌊 Phase 1: GPU Particle Visualization Toggle */}
+          {VISUALIZATION_CONFIG.features.enableParticles && (
+            <div style={{ marginTop: '1rem' }}>
+              <VisualizationModeToggle
+                isParticlesEnabled={isParticlesEnabled}
+                onToggle={setIsParticlesEnabled}
+                disabled={!mapInstance?.current}
+              />
+            </div>
+          )}
         </ControlGroup>
 
         <ControlGroup

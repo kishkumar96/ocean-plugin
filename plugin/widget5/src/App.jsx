@@ -92,7 +92,7 @@ function App() {
 
   return (
     <Router 
-      basename={process.env.NODE_ENV === 'development' ? '/' : process.env.PUBLIC_URL}
+      basename={process.env.PUBLIC_URL || '/'}
       future={{
         v7_startTransition: true,
         v7_relativeSplatPath: true
