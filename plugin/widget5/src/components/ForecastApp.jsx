@@ -25,6 +25,8 @@ import DeckGLOverlay from './deckgl/DeckGLOverlay';
 import VisualizationModeToggle from './controls/VisualizationModeToggle';
 import ParticleControls from './controls/ParticleControls';
 import VISUALIZATION_CONFIG from '../config/visualizationConfig';
+// 🌊 Phase 2: Real Ocean Data via Zarr
+import OceanFlowZarrLoader from '../utils/ZarrLoader';
 
 // Wave height and inundation color ramp (blue to red: 0.0 to 4.0 meters)
 const X_SST_GRADIENT_RGB = [
@@ -122,6 +124,12 @@ const ForecastApp = ({
   const [particleControls, setParticleControls] = useState(null);
   const [performanceStats, setPerformanceStats] = useState({ fps: 60 });
   
+  // 🌊 Phase 2: Real Ocean Data State
+  const [flowData, setFlowData] = useState(null);
+  const [zarrLoader, setZarrLoader] = useState(null);
+  const [isLoadingFlow, setIsLoadingFlow] = useState(false);
+  const [flowError, setFlowError] = useState(null);
+  
   const selectedLayer = useMemo(() => {
     return ALL_LAYERS.find(l => l.value === selectedWaveForecast) || null;
   }, [ALL_LAYERS, selectedWaveForecast]);
@@ -182,6 +190,69 @@ const ForecastApp = ({
   useEffect(() => {
     zoomToLayerBounds(selectedWaveForecast);
   }, [selectedWaveForecast, zoomToLayerBounds]);
+  
+  // 🌊 Phase 2: Initialize Zarr Loader when particles enabled
+  useEffect(() => {
+    if (isParticlesEnabled && !zarrLoader) {
+      console.log('🌊 Initializing ZarrLoader for THREDDS data...');
+      
+      // Note: Using SWAN_UGRID.zarr via proxy
+      // This is an unstructured mesh, but we'll test the access pattern
+      const loader = new OceanFlowZarrLoader({
+        zarrStoreUrl: 'http://localhost:3001/thredds/fileServer/POPdata/model/country/spc/forecast/hourly/COK/SWAN_UGRID.zarr',
+        cacheSize: 20,
+        prefetchCount: 3,
+      });
+      
+      setZarrLoader(loader);
+      setIsLoadingFlow(true);
+      setFlowError(null);
+      
+      // Initialize loader and load first timestep
+      loader.initialize()
+        .then(() => {
+          console.log('✅ ZarrLoader initialized');
+          return loader.loadTimestep(0);
+        })
+        .then((data) => {
+          console.log('✅ Flow data loaded:', {
+            uShape: data.u?.shape,
+            vShape: data.v?.shape,
+            bounds: data.bounds,
+          });
+          setFlowData(data);
+          setIsLoadingFlow(false);
+        })
+        .catch((error) => {
+          console.error('❌ Failed to load flow data:', error);
+          setFlowError(error.message);
+          setIsLoadingFlow(false);
+        });
+    }
+    
+    // Cleanup on disable
+    if (!isParticlesEnabled && zarrLoader) {
+      console.log('🧹 Cleaning up ZarrLoader');
+      setZarrLoader(null);
+      setFlowData(null);
+    }
+  }, [isParticlesEnabled, zarrLoader]);
+  
+  // 🌊 Phase 2: Load timestep data when slider changes
+  useEffect(() => {
+    if (zarrLoader && isParticlesEnabled && sliderIndex !== undefined) {
+      // Load corresponding timestep (may need to map sliderIndex to zarr timestep)
+      const timestepIndex = Math.floor(sliderIndex / 4); // Example: 4 slider steps = 1 zarr timestep
+      
+      zarrLoader.loadTimestep(timestepIndex)
+        .then((data) => {
+          setFlowData(data);
+        })
+        .catch((error) => {
+          console.error('❌ Failed to load timestep:', error);
+        });
+    }
+  }, [zarrLoader, isParticlesEnabled, sliderIndex]);
 
   // Dynamic marine legend configuration - RESPONDS TO ACTUAL DATA
   const getLegendConfig = (variable, layerData) => {
@@ -413,7 +484,7 @@ const ForecastApp = ({
           {VISUALIZATION_CONFIG.features.enableParticles && mapInstance?.current && (
             <DeckGLOverlay
               leafletMap={mapInstance.current}
-              flowData={null} // Phase 1: null (sample particles)
+              flowData={flowData} // Phase 2: Real THREDDS data via Zarr
               timeIndex={sliderIndex}
               isActive={isParticlesEnabled}
               config={{
@@ -424,6 +495,45 @@ const ForecastApp = ({
               onParticleConfigChange={setParticleControls}
               onPerformanceUpdate={setPerformanceStats}
             />
+          )}
+          
+          {/* Flow Data Loading Indicator */}
+          {isParticlesEnabled && isLoadingFlow && (
+            <div style={{
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
+              transform: 'translate(-50%, -50%)',
+              background: 'rgba(0, 0, 0, 0.8)',
+              color: 'white',
+              padding: '20px',
+              borderRadius: '8px',
+              zIndex: 1001,
+            }}>
+              🌊 Loading ocean current data...
+            </div>
+          )}
+          
+          {/* Flow Data Error */}
+          {isParticlesEnabled && flowError && (
+            <div style={{
+              position: 'absolute',
+              top: '50%',
+              left: '50%',
+              transform: 'translate(-50%, -50%)',
+              background: 'rgba(200, 0, 0, 0.9)',
+              color: 'white',
+              padding: '20px',
+              borderRadius: '8px',
+              zIndex: 1001,
+              maxWidth: '400px',
+            }}>
+              <strong>❌ Error loading ocean data:</strong><br/>
+              {flowError}
+              <div style={{ marginTop: '10px', fontSize: '0.9em' }}>
+                Check that proxy server is running: <code>cd proxy && npm start</code>
+              </div>
+            </div>
           )}
           
           {/* Enhanced Professional Compass Rose */}
