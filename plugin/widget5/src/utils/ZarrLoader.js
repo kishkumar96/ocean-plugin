@@ -1,9 +1,11 @@
-import { load } from '@loaders.gl/core';
-import { ZarrLoader } from '@loaders.gl/zarr';
+import * as zarr from 'zarr';
 
 /**
- * ZarrLoader - Stream oceanographic flow data from Zarr stores
+ * OceanFlowZarrLoader - Stream oceanographic flow data from Zarr stores
  * Phase 2: Load ocean currents (u, v velocities) for GPU particle advection
+ * 
+ * Uses zarr.js for browser-based HTTP access to Zarr stores
+ * Same approach as proven deckgl experiment (index_zarr.html)
  * 
  * Zarr Format Benefits:
  * - Chunked storage for streaming large datasets
@@ -14,187 +16,87 @@ import { ZarrLoader } from '@loaders.gl/zarr';
  * Expected Data Structure:
  * zarr_store/
  *   ├── u/                    # U velocity component (m/s)
- *   │   ├── 0.0.0             # Chunks (time, lat, lon)
- *   │   ├── 0.0.1
+ *   │   ├── 0.0               # Chunks (time.node) for timestep 0
+ *   │   ├── 1.0               # Timestep 1
  *   │   └── ...
  *   ├── v/                    # V velocity component (m/s)
- *   │   ├── 0.0.0
+ *   │   ├── 0.0
  *   │   └── ...
- *   ├── lon/                  # Longitude coordinates
- *   ├── lat/                  # Latitude coordinates
- *   ├── time/                 # Time coordinates
- *   └── .zattrs              # Global metadata
+ *   ├── lon/                  # Longitude coordinates (1D)
+ *   ├── lat/                  # Latitude coordinates (1D)
+ *   ├── .zattrs              # Global metadata
+ *   └── .zgroup              # Group metadata
  */
 
 export class OceanFlowZarrLoader {
   constructor(config = {}) {
     this.config = {
-      zarrStoreUrl: config.zarrStoreUrl || '/data/ocean_flow.zarr',
-      cacheSize: config.cacheSize || 20, // Cache 20 timesteps
-      prefetchCount: config.prefetchCount || 3, // Prefetch 3 future timesteps
-      bounds: config.bounds || {
-        minLon: -161.0,
-        maxLon: -158.5,
-        minLat: -22.0,
-        maxLat: -20.5,
-      },
-      ...config,
+      zarrStoreUrl: config.zarrStoreUrl || '/data/ocean/flow.zarr',
+      cacheSize: config.cacheSize || 20,
+      prefetchCount: config.prefetchCount || 3,
+      bounds: config.bounds || null,
     };
-
-    this.cache = new Map(); // timestep -> { u, v, lon, lat }
-    this.loadingPromises = new Map(); // timestep -> Promise
+    
+    this.cache = new Map();
+    this.loadingPromises = new Map();
     this.metadata = null;
+    this.coordinates = null;
+    this.store = null;
+    this.zarrArrays = {};
   }
 
   /**
-   * Initialize loader and fetch metadata
+   * Initialize loader by opening Zarr store and loading metadata
    */
   async initialize() {
     try {
-      console.log('[ZarrLoader] Initializing from', this.config.zarrStoreUrl);
+      console.log('[ZarrLoader] Opening Zarr store:', this.config.zarrStoreUrl);
       
-      // Load Zarr metadata (.zattrs, .zgroup, .zarray)
-      const attrsUrl = `${this.config.zarrStoreUrl}/.zattrs`;
-      const response = await fetch(attrsUrl);
+      // Create HTTP store (absolute URL required)
+      const storeUrl = this.config.zarrStoreUrl.startsWith('http')
+        ? this.config.zarrStoreUrl
+        : new URL(this.config.zarrStoreUrl, window.location.href).href;
       
-      if (!response.ok) {
-        throw new Error(`Failed to load Zarr metadata: ${response.status}`);
-      }
-
-      this.metadata = await response.json();
-      console.log('[ZarrLoader] Metadata loaded:', this.metadata);
-
-      // Load dimension coordinates (lon, lat, time)
-      await this.loadCoordinates();
-
+      this.store = new zarr.HTTPStore(storeUrl);
+      
+      // Open root group and read attributes
+      const root = await zarr.openGroup(this.store, '', 'r');
+      this.metadata = await root.attrs.asObject();
+      
+      // Open array handles for u, v, lon, lat
+      const [lonArr, latArr] = await Promise.all([
+        zarr.openArray({ store: this.store, path: 'lon', mode: 'r' }),
+        zarr.openArray({ store: this.store, path: 'lat', mode: 'r' }),
+      ]);
+      
+      this.zarrArrays.u = await zarr.openArray({ store: this.store, path: 'u', mode: 'r' });
+      this.zarrArrays.v = await zarr.openArray({ store: this.store, path: 'v', mode: 'r' });
+      
+      // Load coordinate data
+      const [lonSlice, latSlice] = await Promise.all([
+        lonArr.get(null),
+        latArr.get(null)
+      ]);
+      
+      this.coordinates = {
+        lon: lonSlice.data, // Float32Array
+        lat: latSlice.data, // Float32Array
+      };
+      
+      console.log('[ZarrLoader] Initialized successfully:', {
+        lon: this.coordinates.lon.length,
+        lat: this.coordinates.lat.length,
+        metadata: this.metadata,
+      });
+      
       return {
         success: true,
         metadata: this.metadata,
-        timeSteps: this.coordinates?.time?.length || 0,
+        timeSteps: this.metadata?.times?.length || 0,
       };
     } catch (error) {
       console.error('[ZarrLoader] Initialization failed:', error);
       throw error;
-    }
-  }
-
-  /**
-   * Load coordinate arrays (lon, lat, time)
-   */
-  async loadCoordinates() {
-    try {
-      const lonData = await this.loadVariable('lon');
-      const latData = await this.loadVariable('lat');
-      const timeData = await this.loadVariable('time');
-
-      this.coordinates = {
-        lon: lonData,
-        lat: latData,
-        time: timeData,
-      };
-
-      console.log('[ZarrLoader] Coordinates loaded:', {
-        lonRange: [Math.min(...lonData), Math.max(...lonData)],
-        latRange: [Math.min(...latData), Math.max(...latData)],
-        timeSteps: timeData.length,
-      });
-
-      return this.coordinates;
-    } catch (error) {
-      console.error('[ZarrLoader] Failed to load coordinates:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Load a Zarr variable (u, v, lon, lat, time)
-   */
-  async loadVariable(variableName) {
-    try {
-      const url = `${this.config.zarrStoreUrl}/${variableName}`;
-      
-      // Load using @loaders.gl/zarr
-      const data = await load(url, ZarrLoader);
-      
-      return data;
-    } catch (error) {
-      console.error(`[ZarrLoader] Failed to load variable ${variableName}:`, error);
-      
-      // Fallback: try manual chunk loading
-      return this.loadVariableManual(variableName);
-    }
-  }
-
-  /**
-   * Manual chunk loading for Zarr arrays
-   * Used as fallback when @loaders.gl/zarr fails
-   */
-  async loadVariableManual(variableName) {
-    const metaUrl = `${this.config.zarrStoreUrl}/${variableName}/.zarray`;
-    const response = await fetch(metaUrl);
-    
-    if (!response.ok) {
-      throw new Error(`Failed to load ${variableName} metadata`);
-    }
-
-    const meta = await response.json();
-    console.log(`[ZarrLoader] ${variableName} metadata:`, meta);
-
-    // For 1D coordinate arrays, load chunk 0
-    if (meta.shape.length === 1) {
-      const chunkUrl = `${this.config.zarrStoreUrl}/${variableName}/0`;
-      const chunkResponse = await fetch(chunkUrl);
-      
-      if (!chunkResponse.ok) {
-        throw new Error(`Failed to load ${variableName} chunk`);
-      }
-
-      const buffer = await chunkResponse.arrayBuffer();
-      
-      // Decompress if needed (gzip, zstd)
-      const decompressed = await this.decompress(buffer, meta.compressor);
-      
-      // Convert to typed array based on dtype
-      return this.bufferToTypedArray(decompressed, meta.dtype);
-    }
-
-    // For multi-dimensional arrays (u, v), we need timestep parameter
-    throw new Error(`Multi-dimensional loading requires timestep parameter`);
-  }
-
-  /**
-   * Decompress chunk data
-   */
-  async decompress(buffer, compressor) {
-    if (!compressor || compressor === null) {
-      return buffer;
-    }
-
-    // TODO: Implement decompression based on compressor.id
-    // Common formats: gzip, zstd, blosc
-    console.warn('[ZarrLoader] Decompression not yet implemented for', compressor);
-    return buffer;
-  }
-
-  /**
-   * Convert buffer to typed array based on dtype
-   */
-  bufferToTypedArray(buffer, dtype) {
-    // Note: DataView could be used for endianness conversion if needed
-    // const view = new DataView(buffer);
-    
-    switch (dtype) {
-      case '<f4': // Little-endian float32
-      case '>f4': // Big-endian float32
-        return new Float32Array(buffer);
-      case '<f8': // Little-endian float64
-      case '>f8': // Big-endian float64
-        return new Float64Array(buffer);
-      case '<i4': // Little-endian int32
-        return new Int32Array(buffer);
-      default:
-        console.warn('[ZarrLoader] Unknown dtype:', dtype);
-        return new Float32Array(buffer);
     }
   }
 
@@ -241,22 +143,22 @@ export class OceanFlowZarrLoader {
   }
 
   /**
-   * Internal method to load timestep data
+   * Internal method to load timestep data using zarr.js
    */
   async _loadTimestepData(timeIndex) {
     console.log(`[ZarrLoader] Loading timestep ${timeIndex}`);
 
     try {
       // Load u and v velocity components for this timestep
-      // Format: u[timeIndex, :, :] and v[timeIndex, :, :]
-      const [uData, vData] = await Promise.all([
-        this.loadTimestepVariable('u', timeIndex),
-        this.loadTimestepVariable('v', timeIndex),
+      // Using zarr.js: array.get([timeIndex, null]) fetches one timestep, all spatial points
+      const [uSlice, vSlice] = await Promise.all([
+        this.zarrArrays.u.get([timeIndex, null]),
+        this.zarrArrays.v.get([timeIndex, null]),
       ]);
 
       return {
-        u: uData,
-        v: vData,
+        u: uSlice.data, // Float32Array
+        v: vSlice.data, // Float32Array
         lon: this.coordinates.lon,
         lat: this.coordinates.lat,
         timeIndex,
@@ -266,23 +168,6 @@ export class OceanFlowZarrLoader {
       console.error(`[ZarrLoader] Failed to load timestep ${timeIndex}:`, error);
       throw error;
     }
-  }
-
-  /**
-   * Load a specific variable at a timestep
-   */
-  async loadTimestepVariable(_variableName, _timeIndex) {
-    // TODO: Implement timestep-specific chunk loading
-    // For now, return placeholder
-    console.warn(`[ZarrLoader] loadTimestepVariable not fully implemented yet`);
-    
-    // Return dummy data for development
-    const gridSize = 50;
-    const data = new Float32Array(gridSize * gridSize);
-    for (let i = 0; i < data.length; i++) {
-      data[i] = Math.random() * 2 - 1; // Random values between -1 and 1
-    }
-    return data;
   }
 
   /**
