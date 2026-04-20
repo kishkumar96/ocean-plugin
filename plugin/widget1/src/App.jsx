@@ -1,19 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React /*{ useEffect, useState }*/ from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Home from './pages/Home';
 import './App.css';
 // LEGACY HEADER REMOVED - ModernHeader is now used in Home.jsx
 // import Header from './components/header';
-import TokenError from './components/TokenError';
-import { validateTokenOnLoad, extractTokenFromURL } from './utils/tokenValidator';
+/*import TokenError from './components/TokenError';*/
+/*import { validateTokenOnLoad, extractTokenFromURL } from './utils/tokenValidator';*/
 
 function App() {
   // AUTHENTICATION COMMENTED OUT
   // const [isAuthenticated, setIsAuthenticated] = useState(false);
   // const [isLoading, setIsLoading] = useState(true);
   // const [errorType, setErrorType] = useState(null);
-  const [widgetData, setWidgetData] = useState(null);
-  const [validCountries, setValidCountries] = useState([]);
+  /*const [widgetData, setWidgetData] = useState(null);*/
+  /*const [validCountries, setValidCountries] = useState([]);*/
 
   // AUTHENTICATION COMMENTED OUT - App now loads without token validation
   // useEffect(() => {
@@ -118,7 +118,7 @@ function App() {
       }}>
         {/* Legacy Header removed - ModernHeader now renders in Home.jsx */}
         <Routes>
-          <Route path="/" element={<Home widgetData={widgetData} validCountries={validCountries} />} />
+          <Route path="/" element={<Home widgetData={null} validCountries={null} />} />
           {/* <Route path="/link1" element={<Link1 />} />
           <Route path="/link2" element={<Link2 />} />
           <Route path="/link3" element={<Link3 />} /> */}

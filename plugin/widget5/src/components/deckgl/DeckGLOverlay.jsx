@@ -1,10 +1,8 @@
 import React, { useMemo, useEffect, useRef } from 'react';
 import DeckGL from '@deck.gl/react';
-import { ScatterplotLayer } from '@deck.gl/layers';
 import { useDeckGLSync } from '../../hooks/useDeckGLSync';
 import { useParticleSystem } from '../../hooks/useParticleSystem';
-import { getColorFromScheme } from '../../config/visualizationConfig';
-// import ParticleFlowLayer from '../../layers/ParticleFlowLayer';  // TODO: Enable when luma.gl is fixed
+import ParticleFlowLayer from '../../layers/ParticleFlowLayer';
 
 /**
  * DeckGL Overlay Component - Phase 1 Implementation
@@ -93,105 +91,37 @@ export function DeckGLOverlay({
     };
   }, [isActive, particleConfig.count, onPerformanceUpdate]);
 
-  /**
-   * Generate sample particles for Phase 1 demo
-   * Phase 2 will replace with GPU-based particle advection
-   */
-  const sampleParticles = useMemo(() => {
-    if (!flowData || !isReady) return [];
-
-    // Generate random particles within Cook Islands bounds
-    const bounds = {
-      minLon: -161.0,
-      maxLon: -158.5,
-      minLat: -22.0,
-      maxLat: -20.5,
-    };
-
-    const particleCount = Math.min(particleConfig.count, 1000); // Limit for demo
-    const particles = [];
-
-    for (let i = 0; i < particleCount; i++) {
-      const lon = bounds.minLon + Math.random() * (bounds.maxLon - bounds.minLon);
-      const lat = bounds.minLat + Math.random() * (bounds.maxLat - bounds.minLat);
-      const speed = Math.random(); // Normalized 0-1
-
-      particles.push({
-        position: [lon, lat],
-        color: getColorFromScheme(particleConfig.colorScheme, speed),
-        radius: particleConfig.lineWidth * 2,
-      });
-    }
-
-    return particles;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowData, isReady, particleConfig]); // timeIndex will be used in Phase 2
+  // Phase 1 demo (ScatterplotLayer) replaced by Phase 2 GPU ParticleFlowLayer
 
   /**
    * Build deck.gl layers
-   * Phase 1: ScatterplotLayer demo (when flowData is null)
-   * Phase 2: Custom ParticleFlowLayer with GPU compute (when flowData is available) - DISABLED until luma.gl fixed
+   * Phase 2: ParticleFlowLayer with GPU rendering (CPU updates for now)
+   * Phase 1: ScatterplotLayer demo fallback
    */
   const layers = useMemo(() => {
     if (!isActive || !isReady) {
       return [];
     }
 
-    // Phase 2: COMMENTED OUT until luma.gl import issues are resolved
-    // if (flowData && flowData.u && flowData.v) {
-    //   console.log('[DeckGLOverlay] Using GPU ParticleFlowLayer with real data');
-    //   return [
-    //     new ParticleFlowLayer({
-    //       id: 'particle-flow',
-    //       flowData,
-    //       particleCount: particleConfig.count,
-    //       speedFactor: particleConfig.speedFactor,
-    //       fadeOpacity: particleConfig.fadeOpacity,
-    //       lineWidth: particleConfig.lineWidth,
-    //       colorScheme: particleConfig.colorScheme,
-    //       timeIndex,
-    //       bounds: {
-    //         minLon: -161.0,
-    //         maxLon: -158.5,
-    //         minLat: -22.0,
-    //         maxLat: -20.5,
-    //       },
-    //       updateTriggers: {
-    //         flowData: [timeIndex],
-    //       },
-    //     }),
-    //   ];
-    // }
-
-    // Phase 1: Fall back to demo ScatterplotLayer with sample particles
-    if (sampleParticles.length === 0) {
-      return [];
-    }
-
-    console.log('[DeckGLOverlay] Using demo ScatterplotLayer with sample particles');
+    // Phase 2: Use GPU ParticleFlowLayer (even with null flowData for demo)
+    console.log('[DeckGLOverlay] Using ParticleFlowLayer with GPU rendering');
     return [
-      new ScatterplotLayer({
-        id: 'particle-demo',
-        data: sampleParticles,
-        pickable: false,
-        opacity: 0.8,
-        stroked: true,
-        filled: true,
-        radiusScale: 1,
-        radiusMinPixels: 1,
-        radiusMaxPixels: 5,
-        lineWidthMinPixels: 1,
-        getPosition: d => d.position,
-        getRadius: d => d.radius,
-        getFillColor: d => [...d.color, 200],
-        getLineColor: [255, 255, 255, 100],
+      new ParticleFlowLayer({
+        id: 'particle-flow',
+        flowData: flowData || { u: new Float32Array(4), v: new Float32Array(4), width: 2, height: 2 },
+        particleCount: Math.min(particleConfig.count, 65536), // Limit for initial test
+        speedFactor: particleConfig.speedFactor,
+        opacity: particleConfig.fadeOpacity,
+        lineWidth: particleConfig.lineWidth,
+        colorScheme: particleConfig.colorScheme,
+        particleLifespan: 100,
+        bounds: [-161.0, -22.0, -158.5, -20.5],
         updateTriggers: {
-          getPosition: timeIndex,
-          getFillColor: [timeIndex, particleConfig.colorScheme],
+          flowData: [timeIndex],
         },
       }),
     ];
-  }, [isActive, isReady, flowData, sampleParticles, timeIndex, particleConfig]);
+  }, [isActive, isReady, flowData, timeIndex, particleConfig]);
 
   if (!leafletMap || !isActive) {
     return null;

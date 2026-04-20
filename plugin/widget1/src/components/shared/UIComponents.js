@@ -10,12 +10,12 @@ import React from 'react';
 /**
  * Control Group Container with consistent header styling
  */
-export const ControlGroup = ({ 
-  icon, 
-  title, 
-  ariaLabel, 
-  children, 
-  className = '' 
+export const ControlGroup = ({
+  icon,
+  title,
+  ariaLabel,
+  children,
+  className = ''
 }) => (
   <div className={`control-group ${className}`} role="group" aria-label={ariaLabel}>
     <h3>{icon} {title}</h3>
@@ -26,16 +26,16 @@ export const ControlGroup = ({
 /**
  * Variable Selection Buttons with Fancy Icons
  */
-export const VariableButtons = ({ 
-  layers, 
-  selectedValue, 
-  onVariableChange, 
+export const VariableButtons = ({
+  layers,
+  selectedValue,
+  onVariableChange,
   labelMap = {},
   ariaLabel = "Select forecast variable",
   getVariableIcon = null
 }) => {
   const getShortLabel = (label) => labelMap[label] || label;
-  
+
   return (
     <div className="variable-buttons" role="radiogroup" aria-label={ariaLabel}>
       {layers.map((layer) => (
@@ -75,11 +75,11 @@ export const TimeControl = ({
   minIndex = 0
 }) => (
   <div className="time-control">
-    <div className="forecast-info">
+    {/* <div className="forecast-info">
       <div>Forecast Hour: <span>+{sliderIndex * stepHours}h</span></div>
       <div>Valid DateTime: <span>{formatDateTime(currentSliderDate)}</span></div>
-    </div>
-    
+    </div> */}
+
     <div className="time-slider-container">
       <input
         title="Forecast Time"
@@ -92,9 +92,9 @@ export const TimeControl = ({
         onChange={(e) => onSliderChange(e.target.value)}
         disabled={capTime.loading}
       />
-      
+
       <div className="playback-controls">
-        <button 
+        <button
           type="button"
           className="play-btn"
           onClick={onPlayToggle}
@@ -105,7 +105,7 @@ export const TimeControl = ({
         </button>
       </div>
     </div>
-    
+
     <div className="forecast-info">
       <div>Forecast Length: <strong>{totalSteps + 1} hours</strong></div>
     </div>
@@ -115,8 +115,8 @@ export const TimeControl = ({
 /**
  * Opacity Control
  */
-export const OpacityControl = ({ 
-  opacity, 
+export const OpacityControl = ({
+  opacity,
   onOpacityChange,
   formatPercent,
   ariaLabel = "overlay-opacity"
@@ -141,12 +141,12 @@ export const OpacityControl = ({
 /**
  * Data Information Display
  */
-export const DataInfo = ({ 
-  source, 
-  model, 
-  resolution, 
-  updateFrequency, 
-  coverage 
+export const DataInfo = ({
+  source,
+  model,
+  resolution,
+  updateFrequency,
+  coverage
 }) => (
   <div className="data-info">
     <div><strong>Source:</strong> {source}</div>
