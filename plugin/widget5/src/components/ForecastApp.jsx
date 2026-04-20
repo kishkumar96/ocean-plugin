@@ -23,6 +23,7 @@ import '../styles/fancyIcons.css';
 // 🌊 Phase 1: DeckGL GPU Visualization
 import DeckGLOverlay from './deckgl/DeckGLOverlay';
 import VisualizationModeToggle from './controls/VisualizationModeToggle';
+import ParticleControls from './controls/ParticleControls';
 import VISUALIZATION_CONFIG from '../config/visualizationConfig';
 
 // Wave height and inundation color ramp (blue to red: 0.0 to 4.0 meters)
@@ -118,6 +119,8 @@ const ForecastApp = ({
   
   // 🌊 Phase 1: GPU Particle Visualization State
   const [isParticlesEnabled, setIsParticlesEnabled] = useState(false);
+  const [particleControls, setParticleControls] = useState(null);
+  const [performanceStats, setPerformanceStats] = useState({ fps: 60 });
   
   const selectedLayer = useMemo(() => {
     return ALL_LAYERS.find(l => l.value === selectedWaveForecast) || null;
@@ -418,6 +421,8 @@ const ForecastApp = ({
                 speedFactor: VISUALIZATION_CONFIG.particles.speedFactor,
                 colorScheme: VISUALIZATION_CONFIG.particles.colorScheme,
               }}
+              onParticleConfigChange={setParticleControls}
+              onPerformanceUpdate={setPerformanceStats}
             />
           )}
           
@@ -564,6 +569,18 @@ const ForecastApp = ({
                 onToggle={setIsParticlesEnabled}
                 disabled={!mapInstance?.current}
               />
+              
+              {/* 🎨 Phase 1.5: Particle Controls */}
+              {isParticlesEnabled && particleControls && (
+                <div style={{ marginTop: '1rem' }}>
+                  <ParticleControls
+                    particleConfig={particleControls.config}
+                    onConfigChange={particleControls.updateConfig}
+                    onReset={particleControls.resetParticles}
+                    performanceStats={performanceStats}
+                  />
+                </div>
+              )}
             </div>
           )}
         </ControlGroup>

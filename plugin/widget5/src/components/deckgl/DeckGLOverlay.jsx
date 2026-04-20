@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect, useRef } from 'react';
 import DeckGL from '@deck.gl/react';
 import { ScatterplotLayer } from '@deck.gl/layers';
 import { useDeckGLSync } from '../../hooks/useDeckGLSync';
 import { useParticleSystem } from '../../hooks/useParticleSystem';
 import { getColorFromScheme } from '../../config/visualizationConfig';
+import ParticleFlowLayer from './ParticleFlowLayer';
 
 /**
  * DeckGL Overlay Component - Phase 1 Implementation
@@ -23,7 +24,9 @@ export function DeckGLOverlay({
   flowData,
   timeIndex,
   isActive = true,
-  config = {} // eslint-disable-line no-unused-vars
+  config = {}, // eslint-disable-line no-unused-vars
+  onParticleConfigChange, // Callback for config changes
+  onPerformanceUpdate // Callback for FPS stats
 }) {
   // Sync viewport with Leaflet
   const { viewState, onViewStateChange } = useDeckGLSync(leafletMap);
@@ -31,9 +34,64 @@ export function DeckGLOverlay({
   // Manage particle system
   const { 
     isReady,
-    particleConfig
-    // resetParticles - Phase 2: will be used for particle respawn button
+    particleConfig,
+    resetParticles,
+    updateConfig
   } = useParticleSystem(flowData, timeIndex);
+
+  // Expose particle config and controls to parent via callbacks
+  React.useEffect(() => {
+    if (onParticleConfigChange) {
+      onParticleConfigChange({
+        config: particleConfig,
+        resetParticles,
+        updateConfig
+      });
+    }
+  }, [particleConfig, resetParticles, updateConfig, onParticleConfigChange]);
+
+  // Performance tracking (FPS monitoring)
+  const frameTimesRef = useRef([]);
+  const lastFrameTimeRef = useRef(performance.now());
+  const animationFrameRef = useRef(null);
+
+  useEffect(() => {
+    if (!isActive || !onPerformanceUpdate) return;
+
+    const trackPerformance = () => {
+      const now = performance.now();
+      const deltaTime = now - lastFrameTimeRef.current;
+      lastFrameTimeRef.current = now;
+
+      // Store last 60 frame times for averaging
+      frameTimesRef.current.push(deltaTime);
+      if (frameTimesRef.current.length > 60) {
+        frameTimesRef.current.shift();
+      }
+
+      // Calculate average FPS every 30 frames
+      if (frameTimesRef.current.length >= 30) {
+        const avgFrameTime = frameTimesRef.current.reduce((a, b) => a + b, 0) / frameTimesRef.current.length;
+        const fps = 1000 / avgFrameTime;
+        
+        onPerformanceUpdate({
+          fps,
+          frameTime: avgFrameTime,
+          particleCount: particleConfig.count,
+        });
+      }
+
+      animationFrameRef.current = requestAnimationFrame(trackPerformance);
+    };
+
+    trackPerformance();
+
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+    };
+  }, [isActive, particleConfig.count, onPerformanceUpdate]);
 
   /**
    * Generate sample particles for Phase 1 demo
@@ -71,14 +129,46 @@ export function DeckGLOverlay({
 
   /**
    * Build deck.gl layers
-   * Phase 1: ScatterplotLayer demo
-   * Phase 2: Custom ParticleFlowLayer with GPU compute
+   * Phase 1: ScatterplotLayer demo (when flowData is null)
+   * Phase 2: Custom ParticleFlowLayer with GPU compute (when flowData is available)
    */
   const layers = useMemo(() => {
-    if (!isActive || !isReady || sampleParticles.length === 0) {
+    if (!isActive || !isReady) {
       return [];
     }
 
+    // Phase 2: Use GPU particle flow layer if real data is available
+    if (flowData && flowData.u && flowData.v) {
+      console.log('[DeckGLOverlay] Using GPU ParticleFlowLayer with real data');
+      return [
+        new ParticleFlowLayer({
+          id: 'particle-flow',
+          flowData,
+          particleCount: particleConfig.count,
+          speedFactor: particleConfig.speedFactor,
+          fadeOpacity: particleConfig.fadeOpacity,
+          lineWidth: particleConfig.lineWidth,
+          colorScheme: particleConfig.colorScheme,
+          timeIndex,
+          bounds: {
+            minLon: -161.0,
+            maxLon: -158.5,
+            minLat: -22.0,
+            maxLat: -20.5,
+          },
+          updateTriggers: {
+            flowData: [timeIndex],
+          },
+        }),
+      ];
+    }
+
+    // Phase 1: Fall back to demo ScatterplotLayer with sample particles
+    if (sampleParticles.length === 0) {
+      return [];
+    }
+
+    console.log('[DeckGLOverlay] Using demo ScatterplotLayer with sample particles');
     return [
       new ScatterplotLayer({
         id: 'particle-demo',
@@ -101,7 +191,7 @@ export function DeckGLOverlay({
         },
       }),
     ];
-  }, [isActive, isReady, sampleParticles, timeIndex, particleConfig.colorScheme]);
+  }, [isActive, isReady, flowData, sampleParticles, timeIndex, particleConfig]);
 
   if (!leafletMap || !isActive) {
     return null;
