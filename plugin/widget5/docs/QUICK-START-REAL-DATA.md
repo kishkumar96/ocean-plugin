@@ -74,15 +74,25 @@ python -c "import zarr; print(zarr.open('public/data/ocean/test.zarr', 'r').tree
  └── v (48, 50, 50) float32
 ```
 
-### Step 3: Update Code (Already Done!)
+### Step 3: Update Code
 
-The ZarrLoader is already implemented. Just update **ForecastApp.jsx**:
-
-```bash
-# I'll show you the exact code changes needed
-```
+The ZarrLoader is already implemented. Code integration is shown in [Step 4](#step-4-wire-up-code).
 
 **Continue to [Step 4: Wire Up Code](#step-4-wire-up-code)**
+
+### Step 3.5: Deploy to Cloud (Optional - For Production)
+
+If you want to host Zarr data in the cloud instead of locally:
+
+**See:** [CLOUD-STORAGE-OPTIONS.md](CLOUD-STORAGE-OPTIONS.md) for 9+ cloud alternatives
+
+**Quick options:**
+- **Free:** GitHub Pages, Netlify, Vercel
+- **Cheap:** Cloudflare R2 ($0.34/month), Backblaze B2 ($2/month)
+- **Simple:** DigitalOcean Spaces ($5/month flat)
+- **Enterprise:** AWS S3, Google Cloud Storage, Azure Blob
+
+All use the same Zarr format - **no vendor lock-in!**
 
 ---
 
