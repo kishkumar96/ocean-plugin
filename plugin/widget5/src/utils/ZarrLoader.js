@@ -180,7 +180,8 @@ export class OceanFlowZarrLoader {
    * Convert buffer to typed array based on dtype
    */
   bufferToTypedArray(buffer, dtype) {
-    const view = new DataView(buffer);
+    // Note: DataView could be used for endianness conversion if needed
+    // const view = new DataView(buffer);
     
     switch (dtype) {
       case '<f4': // Little-endian float32
@@ -270,7 +271,7 @@ export class OceanFlowZarrLoader {
   /**
    * Load a specific variable at a timestep
    */
-  async loadTimestepVariable(variableName, timeIndex) {
+  async loadTimestepVariable(_variableName, _timeIndex) {
     // TODO: Implement timestep-specific chunk loading
     // For now, return placeholder
     console.warn(`[ZarrLoader] loadTimestepVariable not fully implemented yet`);
