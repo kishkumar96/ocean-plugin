@@ -4,7 +4,7 @@ import { ScatterplotLayer } from '@deck.gl/layers';
 import { useDeckGLSync } from '../../hooks/useDeckGLSync';
 import { useParticleSystem } from '../../hooks/useParticleSystem';
 import { getColorFromScheme } from '../../config/visualizationConfig';
-import ParticleFlowLayer from './ParticleFlowLayer';
+// import ParticleFlowLayer from '../../layers/ParticleFlowLayer';  // TODO: Enable when luma.gl is fixed
 
 /**
  * DeckGL Overlay Component - Phase 1 Implementation
@@ -130,38 +130,38 @@ export function DeckGLOverlay({
   /**
    * Build deck.gl layers
    * Phase 1: ScatterplotLayer demo (when flowData is null)
-   * Phase 2: Custom ParticleFlowLayer with GPU compute (when flowData is available)
+   * Phase 2: Custom ParticleFlowLayer with GPU compute (when flowData is available) - DISABLED until luma.gl fixed
    */
   const layers = useMemo(() => {
     if (!isActive || !isReady) {
       return [];
     }
 
-    // Phase 2: Use GPU particle flow layer if real data is available
-    if (flowData && flowData.u && flowData.v) {
-      console.log('[DeckGLOverlay] Using GPU ParticleFlowLayer with real data');
-      return [
-        new ParticleFlowLayer({
-          id: 'particle-flow',
-          flowData,
-          particleCount: particleConfig.count,
-          speedFactor: particleConfig.speedFactor,
-          fadeOpacity: particleConfig.fadeOpacity,
-          lineWidth: particleConfig.lineWidth,
-          colorScheme: particleConfig.colorScheme,
-          timeIndex,
-          bounds: {
-            minLon: -161.0,
-            maxLon: -158.5,
-            minLat: -22.0,
-            maxLat: -20.5,
-          },
-          updateTriggers: {
-            flowData: [timeIndex],
-          },
-        }),
-      ];
-    }
+    // Phase 2: COMMENTED OUT until luma.gl import issues are resolved
+    // if (flowData && flowData.u && flowData.v) {
+    //   console.log('[DeckGLOverlay] Using GPU ParticleFlowLayer with real data');
+    //   return [
+    //     new ParticleFlowLayer({
+    //       id: 'particle-flow',
+    //       flowData,
+    //       particleCount: particleConfig.count,
+    //       speedFactor: particleConfig.speedFactor,
+    //       fadeOpacity: particleConfig.fadeOpacity,
+    //       lineWidth: particleConfig.lineWidth,
+    //       colorScheme: particleConfig.colorScheme,
+    //       timeIndex,
+    //       bounds: {
+    //         minLon: -161.0,
+    //         maxLon: -158.5,
+    //         minLat: -22.0,
+    //         maxLat: -20.5,
+    //       },
+    //       updateTriggers: {
+    //         flowData: [timeIndex],
+    //       },
+    //     }),
+    //   ];
+    // }
 
     // Phase 1: Fall back to demo ScatterplotLayer with sample particles
     if (sampleParticles.length === 0) {
