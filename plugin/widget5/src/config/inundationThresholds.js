@@ -18,8 +18,8 @@ import { INUNDATION_VISUAL_RANGE } from './layerConfig';
 /** @typedef {{id:string, thresholdM:number, label:string, description:string, color:string}} InundationCategory */
 
 const X_SST_GRADIENT_RGB = [
-  [0, 0, 128],
-  [0, 60, 200],
+  [30, 160, 255],
+  [0, 120, 255],
   [0, 120, 255],
   [0, 200, 220],
   [100, 255, 100],
@@ -140,6 +140,11 @@ const LEGACY_THRESHOLD_COLORS = new Set([
   '#01579b',
   '#1a237e',
   '#78909c',
+  // Old x-SST dark colors (pre-visibility fix) — migrate to new bright palette
+  '#000889',
+  '#00189c',
+  '#0037c2',
+  '#0066ef',
 ]);
 
 export const DEFAULT_INUNDATION_THRESHOLDS = [
