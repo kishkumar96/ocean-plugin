@@ -1,0 +1,79 @@
+name: widget5 CI
+
+# Scoped to widget5: this is a monorepo and other plugins (e.g. widget1) have their own
+# release process this workflow isn't meant to gate. The secret scan is the one exception --
+# it covers the whole repo, since a leaked credential doesn't respect directory boundaries.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugin/widget5/**'
+      - 'nginx/sites/widget5.conf'
+      - '.github/workflows/widget5-ci.yml'
+  pull_request:
+    paths:
+      - 'plugin/widget5/**'
+      - 'nginx/sites/widget5.conf'
+      - '.github/workflows/widget5-ci.yml'
+
+defaults:
+  run:
+    working-directory: plugin/widget5
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Whitespace hygiene on exactly what a PR is introducing -- a fresh checkout has no
+      # working-tree diff of its own, so this only means something scoped to the PR's range.
+      - name: Check for whitespace errors
+        if: github.event_name == 'pull_request'
+        run: git diff --check ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: plugin/widget5/package-lock.json
+      # Reproducible install only -- no npm-install fallback. A lockfile that's drifted from
+      # package.json should fail the build loudly here, not resolve to whatever npm picks on
+      # the day someone happens to run it. --legacy-peer-deps: deck.gl 9.4's peer metadata
+      # rejects an already-satisfying @loaders.gl/core version (a known npm-resolver quirk,
+      # verified locally against this exact lockfile, not a real incompatibility).
+      - run: npm ci --legacy-peer-deps
+      - run: npx eslint src --ext .js,.jsx --max-warnings=0
+      - run: npx craco test --watchAll=false
+        env:
+          CI: true
+      # Build-tool-only advisories (react-scripts' own webpack-dev-server et al, never
+      # shipped to the browser) live in devDependencies and are excluded by --omit=dev, so
+      # this only fails on something that would actually reach the deployed bundle.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm run test:pdf
+      # Same as the Dockerfile: no CI=false, no DISABLE_ESLINT_PLUGIN. A warning here should
+      # fail the build, not ship silently.
+      - run: npm run build
+        env:
+          CI: true
+      # Builds the actual image the Dockerfile produces -- exercises the real Docker build
+      # context (would have caught the missing .dockerignore) rather than trusting that
+      # `npm run build` succeeding here implies `docker build` succeeds too.
+      - run: docker build -t widget5-ci-check .
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # gitleaks-action is free for public repos and personal-account private repos;
+          # organization-owned private repos need a GITLEAKS_LICENSE secret (see
+          # https://github.com/gitleaks/gitleaks-action) -- add one as a repo/org secret if
+          # this repo ever moves under an org and this job starts failing on that basis.
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
