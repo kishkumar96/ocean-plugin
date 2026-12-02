@@ -668,7 +668,14 @@ function TuvaluForecast() {
 
   return (
     <div style={widgetContainerStyle}>
-      <ModernHeader />
+      <ModernHeader
+        loading={Boolean(capTime?.loading)}
+        modelRunTime={
+          capTime?.availableTimestamps?.length > 0 && capTime.originalStart instanceof Date
+            ? capTime.originalStart
+            : null
+        }
+      />
       
       {/* World-Class Inundation Control Panel (Island Selector moved into controls panel) */}
       <div className="multi-island-controls-panel">

@@ -133,7 +133,7 @@ export const OpacityControl = ({
   return (
     <div className="opacity-control">
       <label htmlFor={sliderId}>
-        Overlay Opacity: <span>{formatPercent(opacity)}</span>
+        Overlay Opacity: <span>{formatPercent(Math.round(opacity * 100))}</span>
       </label>
       <input
         id={sliderId}
