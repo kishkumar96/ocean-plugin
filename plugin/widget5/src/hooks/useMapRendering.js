@@ -181,7 +181,7 @@ export const useMapRendering = ({
       rasterOverlayRef.current.setOpacity(wmsOpacity);
 
       if (rasterDisplayedFrameKeyRef.current !== renderFrame.cacheKey) {
-        rasterOverlayRef.current.setUrl(renderFrame.url);
+        rasterOverlayRef.current.setUrl(renderFrame.image.src || renderFrame.url);
         rasterDisplayedFrameRef.current = renderFrame;
         rasterDisplayedFrameKeyRef.current = renderFrame.cacheKey;
       }

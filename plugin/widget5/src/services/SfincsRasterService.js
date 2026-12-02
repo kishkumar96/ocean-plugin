@@ -50,6 +50,58 @@ function preloadImage(url) {
   }));
 }
 
+// Pixels with alpha=1 are cells inside the model domain but below the vmin threshold.
+// The backend renders them at near-zero opacity instead of hiding them (alpha=0).
+// This function promotes those pixels to full opacity so they appear on the map.
+function boostBelowThresholdPixels(sourceImage, fillColor) {
+  const hex = String(fillColor || '').replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(hex) || typeof document === 'undefined') {
+    return Promise.resolve(sourceImage);
+  }
+
+  const fr = parseInt(hex.slice(0, 2), 16);
+  const fg = parseInt(hex.slice(2, 4), 16);
+  const fb = parseInt(hex.slice(4, 6), 16);
+
+  return new Promise((resolve) => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = sourceImage.naturalWidth;
+      canvas.height = sourceImage.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(sourceImage, 0, 0);
+
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
+      let changed = false;
+
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 1) {
+          data[i] = fr;
+          data[i + 1] = fg;
+          data[i + 2] = fb;
+          data[i + 3] = 255;
+          changed = true;
+        }
+      }
+
+      if (!changed) {
+        resolve(sourceImage);
+        return;
+      }
+
+      ctx.putImageData(imageData, 0, 0);
+      const dataUrl = canvas.toDataURL('image/png');
+      const processed = new Image();
+      processed.onload = () => resolve(processed);
+      processed.onerror = () => resolve(sourceImage);
+      processed.src = dataUrl;
+    } catch (_) {
+      resolve(sourceImage);
+    }
+  });
+}
+
 function normalizeTimesteps(payload) {
   const rawTimesteps = Array.isArray(payload)
     ? payload
@@ -172,7 +224,13 @@ export default class SfincsRasterService {
     resampleColors = false,
   }) {
     const url = this.getFrameUrl({ timeIndex, vmin, vmax, thresholdCategories, resampleColors });
-    const image = await preloadImage(url);
+    const rawImage = await preloadImage(url);
+    const belowThresholdColor = Array.isArray(thresholdCategories) && thresholdCategories.length > 0
+      ? thresholdCategories[0]?.color
+      : null;
+    const image = belowThresholdColor
+      ? await boostBelowThresholdPixels(rawImage, belowThresholdColor)
+      : rawImage;
     return { url, image };
   }
 

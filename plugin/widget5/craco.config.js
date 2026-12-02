@@ -1,6 +1,14 @@
 // CRACO lets us make one narrow webpack tweak without ejecting from CRA -- same pattern
 // already used by widget1 (see plugin/widget1/craco.config.js) in this monorepo.
 module.exports = {
+  jest: {
+    configure: {
+      // Test runs only; the webpack build still bundles the real library.
+      moduleNameMapper: {
+        '^maplibre-gl$': '<rootDir>/src/test-utils/maplibreGlStub.js',
+      },
+    },
+  },
   webpack: {
     configure: (webpackConfig) => {
       // maplibre-gl v6's own worker-loading code does `new URL(`./${t}`, e)` -- a genuinely
