@@ -1,26 +1,33 @@
 import React from 'react';
+import { formatAge, formatTvt, formatUtc } from '../utils/timeZones';
 
-const ModernHeader = () => {
-  const [currentTime, setCurrentTime] = React.useState(new Date());
+// Beyond this the header flags the forecast as possibly out of date.
+const STALE_AFTER_HOURS = 24;
+
+const ModernHeader = ({ modelRunTime = null, loading = false }) => {
+  const [now, setNow] = React.useState(new Date());
 
   React.useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
+    const timer = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(timer);
   }, []);
 
-  const formatDateTime = (date) => {
-    return date.toLocaleString(undefined, {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false
-    });
-  };
+  const ageHours = modelRunTime ? (now.getTime() - modelRunTime.getTime()) / 3600000 : null;
+  const stale = ageHours !== null && ageHours > STALE_AFTER_HOURS;
+
+  let status;
+  if (loading) {
+    status = { color: '#f59e0b', text: 'Loading forecast…' };
+  } else if (modelRunTime && formatUtc(modelRunTime)) {
+    const age = formatAge(modelRunTime, now);
+    status = {
+      color: stale ? '#f59e0b' : '#10b981',
+      text: `Model run (est.) ${formatUtc(modelRunTime)}${age ? ` · ${age}` : ''}${stale ? ' · may be out of date' : ''}`,
+      title: `${formatTvt(modelRunTime)}. Estimated from the first forecast time step, not read from the model.`,
+    };
+  } else {
+    status = { color: '#9ca3af', text: 'Forecast run time unavailable' };
+  }
 
   return (
     <nav style={{
@@ -81,23 +88,22 @@ const ModernHeader = () => {
         alignItems: 'center',
         gap: '20px'
       }}>
-        {/* Connection Status */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <div style={{
+        {/* Forecast freshness and current time (TVT and UTC) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }} title={status.title}>
+          <div className="pulse-dot" style={{
             width: '8px',
             height: '8px',
             borderRadius: '50%',
-            backgroundColor: '#10b981',
-            boxShadow: '0 0 6px rgba(16, 185, 129, 0.6)',
-            animation: 'pulse 2s infinite'
+            backgroundColor: status.color,
+            boxShadow: `0 0 6px ${status.color}`
           }}></div>
-          <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.7)' }}>Live</span>
-          <span style={{ 
-            fontSize: '0.8rem', 
+          <span style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.7)' }}>{status.text}</span>
+          <span style={{
+            fontSize: '0.8rem',
             color: 'rgba(255,255,255,0.5)',
             marginLeft: '10px'
           }}>
-            {formatDateTime(currentTime)}
+            Now: {formatTvt(now)} · {formatUtc(now)}
           </span>
         </div>
       </div>

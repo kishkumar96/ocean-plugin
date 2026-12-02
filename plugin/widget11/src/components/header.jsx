@@ -24,7 +24,7 @@ export default function Header() {
             }}
           />
           <span style={{ color: '#0065f8', fontWeight: 'bold', fontSize: '1.1rem' }}>
-            Cook Islands Forecast
+            Tuvalu Forecast
           </span>
         </Link>
 
